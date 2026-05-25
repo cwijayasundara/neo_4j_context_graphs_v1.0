@@ -19,11 +19,21 @@ from app.memory import (
 )
 from app.routes import router
 
+# Custom API route modules
+from app.routes_dashboard import router as dashboard_router, init_dashboard_service
+from app.services.dashboard_service import DashboardService
+from app.routes_transactions import router as txn_router, init_transactions
+from app.routes_merchants import router as merch_router, init_merchants
+from app.routes_accounts import router as acct_router, init_accounts
+from app.routes_graph import router as graph_router, init_graph
+from app.routes_ingest import router as ingest_router
+
 logger = logging.getLogger(__name__)
 
 # Backend connection state
 _neo4j_available = False
 _memory_available = False
+_neo4j_sync_driver = None  # synchronous driver for custom API routes
 
 
 @asynccontextmanager
@@ -34,7 +44,7 @@ async def lifespan(app: FastAPI):
     bolt Neo4j to connect to. On the self-hosted bolt backend, we connect to
     Neo4j (which in turn initializes the memory integration).
     """
-    global _neo4j_available, _memory_available
+    global _neo4j_available, _memory_available, _neo4j_sync_driver
 
     if settings.memory_backend == "nams":
         try:
@@ -68,6 +78,26 @@ async def lifespan(app: FastAPI):
             except Exception as e:
                 logger.warning("Vector index creation failed (non-fatal): %s", e)
 
+            # Initialize custom API routes with a synchronous Neo4j driver
+            try:
+                from neo4j import GraphDatabase
+
+                neo4j_uri = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
+                neo4j_user = os.environ.get("NEO4J_USERNAME", "neo4j")
+                neo4j_password = os.environ.get("NEO4J_PASSWORD", "financegraph")
+                _neo4j_sync_driver = GraphDatabase.driver(
+                    neo4j_uri, auth=(neo4j_user, neo4j_password)
+                )
+
+                init_dashboard_service(DashboardService(_neo4j_sync_driver))
+                init_transactions(_neo4j_sync_driver)
+                init_merchants(_neo4j_sync_driver)
+                init_accounts(_neo4j_sync_driver)
+                init_graph(_neo4j_sync_driver)
+                logger.info("Custom API routes initialized with Neo4j driver")
+            except Exception as e:
+                logger.warning("Custom API route initialization failed (non-fatal): %s", e)
+
     yield
 
     if settings.memory_backend == "nams":
@@ -76,6 +106,8 @@ async def lifespan(app: FastAPI):
     else:
         if _neo4j_available:
             await close_neo4j()
+        if _neo4j_sync_driver is not None:
+            _neo4j_sync_driver.close()
 
 
 def get_neo4j_status() -> bool:
@@ -109,6 +141,14 @@ app.add_middleware(
 )
 
 app.include_router(router, prefix="/api")
+
+# Custom API routers (dashboard, transactions, merchants, accounts, graph, ingest)
+app.include_router(dashboard_router)
+app.include_router(txn_router)
+app.include_router(merch_router)
+app.include_router(acct_router)
+app.include_router(graph_router)
+app.include_router(ingest_router)
 
 
 @app.get("/health")
