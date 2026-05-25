@@ -12,6 +12,8 @@ dependencies = [
     "neo4j-agent-memory[litellm,sentence-transformers,extraction,fuzzy]>=0.4.0,<0.6.0",
     "langgraph>=0.1",
     "langchain-anthropic>=0.3",
+    "click>=8.0",
+    "openai>=1.0",
 ]
 
 [project.optional-dependencies]
@@ -21,7 +23,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["app"]
+packages = ["app", "ingestion"]
 
 [build-system]
 requires = ["hatchling"]
