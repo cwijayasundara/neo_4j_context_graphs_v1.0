@@ -4,7 +4,7 @@
 -include .env
 export
 
-.PHONY: start dev dev-backend dev-frontend install schema seed reset test-connection clean test test-e2e lint docker-build docker-prod-up docker-prod-down
+.PHONY: start dev dev-backend dev-frontend install schema seed reset test-connection clean test test-e2e lint docker-build docker-prod-up docker-prod-down seed-categories ingest ingest-dry test-backend
 
 # Start both backend and frontend
 start:
@@ -97,3 +97,16 @@ docker-prod-down:
 clean:
 	rm -rf backend/__pycache__ backend/.venv
 	rm -rf frontend/.next frontend/node_modules
+
+# Custom FinanceGraph targets
+seed-categories: ## Seed category hierarchy into Neo4j
+	cypher-shell -u neo4j -p financegraph < cypher/seed_categories.cypher
+
+ingest: ## Run full ingestion pipeline
+	cd backend && python scripts/ingest_statements.py ingest ../statements_generated
+
+ingest-dry: ## Dry-run ingestion (parse + normalize, no Neo4j load)
+	cd backend && python scripts/ingest_statements.py ingest ../statements_generated --dry-run
+
+test-backend: ## Run backend tests
+	cd backend && python -m pytest tests/ -v
