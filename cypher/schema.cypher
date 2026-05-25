@@ -66,3 +66,14 @@ CREATE FULLTEXT INDEX local_file_fulltext IF NOT EXISTS FOR (n:Document|Section)
 //   `vector.dimensions`: 1536, `vector.similarity_function`: 'cosine',
 //   `vector.quantization.enabled`: true } };
 
+// FinanceGraph custom constraints
+CREATE CONSTRAINT IF NOT EXISTS FOR (a:Account) REQUIRE a.id IS UNIQUE;
+CREATE CONSTRAINT IF NOT EXISTS FOR (t:Transaction) REQUIRE t.id IS UNIQUE;
+CREATE CONSTRAINT IF NOT EXISTS FOR (m:Merchant) REQUIRE m.id IS UNIQUE;
+CREATE CONSTRAINT IF NOT EXISTS FOR (c:Category) REQUIRE c.name IS UNIQUE;
+CREATE CONSTRAINT IF NOT EXISTS FOR (tp:TimePeriod) REQUIRE tp.label IS UNIQUE;
+CREATE CONSTRAINT IF NOT EXISTS FOR (p:Person) REQUIRE p.name IS UNIQUE;
+CREATE INDEX IF NOT EXISTS FOR (t:Transaction) ON (t.date);
+CREATE INDEX IF NOT EXISTS FOR (t:Transaction) ON (t.amount);
+CREATE INDEX IF NOT EXISTS FOR (m:Merchant) ON (m.normalized_name);
+
