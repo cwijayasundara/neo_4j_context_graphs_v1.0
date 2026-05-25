@@ -67,8 +67,8 @@ export function CategoryDonut({ data, isLoading }: Props) {
               innerRadius={60}
               outerRadius={100}
               paddingAngle={2}
-              label={({ category, percentage }) =>
-                `${category} (${percentage?.toFixed(1) ?? 0}%)`
+              label={({ name, percent }: { name?: string; percent?: number }) =>
+                `${name ?? ""} (${((percent ?? 0) * 100).toFixed(1)}%)`
               }
               labelLine={{ strokeWidth: 1 }}
               fontSize={11}
@@ -81,11 +81,11 @@ export function CategoryDonut({ data, isLoading }: Props) {
               ))}
             </Pie>
             <Tooltip
-              formatter={(value: number) =>
+              formatter={(value) =>
                 new Intl.NumberFormat("en-GB", {
                   style: "currency",
                   currency: "GBP",
-                }).format(value)
+                }).format(Number(value))
               }
               contentStyle={{
                 borderRadius: "8px",

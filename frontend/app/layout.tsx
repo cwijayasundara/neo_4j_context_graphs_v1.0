@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Provider } from "@/components/Provider";
+import { QueryProvider } from "@/components/QueryProvider";
+import { AppShell } from "@/components/AppShell";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Financial Services Context Graph",
+  title: "FinanceGraph — AI-powered Financial Intelligence",
   description: "Investment management, trading, compliance, and risk assessment",
 };
 
@@ -15,7 +17,11 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
-        <Provider>{children}</Provider>
+        <Provider>
+          <QueryProvider>
+            <AppShell>{children}</AppShell>
+          </QueryProvider>
+        </Provider>
       </body>
     </html>
   );
