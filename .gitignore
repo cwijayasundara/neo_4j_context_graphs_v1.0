@@ -28,3 +28,7 @@ Thumbs.db
 # Data
 data/documents/*.json
 data/documents/*.txt
+.superpowers/
+backend/data/merchant_categories.json
+*.tsbuildinfo
+uv.lock

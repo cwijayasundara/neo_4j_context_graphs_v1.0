@@ -42,7 +42,7 @@ export function SpendingTrend({ data, isLoading }: Props) {
           No trend data available
         </Text>
       ) : (
-        <ResponsiveContainer width="100%" height={280}>
+        <ResponsiveContainer width="100%" height={350}>
           <LineChart data={chartData}>
             <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
             <XAxis dataKey="month" fontSize={12} tick={{ fill: "#718096" }} />

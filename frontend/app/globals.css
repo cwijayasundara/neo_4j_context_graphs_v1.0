@@ -48,15 +48,32 @@ body {
 }
 .markdown-content table {
   border-collapse: collapse;
-  margin-bottom: 0.5em;
-  font-size: 0.9em;
+  margin-bottom: 0.75em;
+  margin-top: 0.25em;
+  font-size: 0.85em;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  display: block;
 }
 .markdown-content th,
 .markdown-content td {
-  border: 1px solid #ddd;
-  padding: 0.3em 0.6em;
+  border: 1px solid #e2e8f0;
+  padding: 0.45em 0.75em;
+  text-align: left;
+  white-space: nowrap;
 }
-.markdown-content th { background: rgba(0, 0, 0, 0.04); }
+.markdown-content th {
+  background: #f7fafc;
+  font-weight: 600;
+  color: #4a5568;
+}
+.markdown-content tr:nth-child(even) {
+  background: #f9fafb;
+}
+.markdown-content tr:hover {
+  background: #edf2f7;
+}
 .markdown-content blockquote {
   border-left: 3px solid #ddd;
   padding-left: 0.75em;

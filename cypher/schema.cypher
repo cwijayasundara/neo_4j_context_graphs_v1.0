@@ -56,15 +56,6 @@ CREATE INDEX section_loaded_at IF NOT EXISTS FOR (n:Section) ON (n.loadedAt);
 // Full-text index for keyword search over Document + Section titles and bodies
 CREATE FULLTEXT INDEX local_file_fulltext IF NOT EXISTS FOR (n:Document|Section) ON EACH [n.title, n.description];
 
-// Vector index for semantic search with pre-filtering (Neo4j 2026.01+)
-// Create after embeddings are generated; dimensions must match your embed model.
-// CREATE VECTOR INDEX local_file_embedding IF NOT EXISTS
-// FOR (n:Document|Section) ON n.embedding
-// WITH [n.domain, n.fileExtension, n.loadedAt, n.createdAt, n.modifiedAt,
-//       n.fileSize, n.language, n.headingLevel, n.pageCount, n.author]
-// OPTIONS { indexConfig: {
-//   `vector.dimensions`: 1536, `vector.similarity_function`: 'cosine',
-//   `vector.quantization.enabled`: true } };
 
 // FinanceGraph custom constraints
 CREATE CONSTRAINT IF NOT EXISTS FOR (a:Account) REQUIRE a.id IS UNIQUE;

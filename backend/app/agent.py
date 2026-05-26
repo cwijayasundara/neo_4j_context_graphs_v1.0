@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from langchain_anthropic import ChatAnthropic
+from langchain_openai import ChatOpenAI
 from langchain_core.tools import tool
 from langgraph.prebuilt import create_react_agent
 
@@ -175,9 +175,9 @@ TOOLS = [
 ]
 
 
-model = ChatAnthropic(
-    model="claude-sonnet-4-20250514",
-    api_key=settings.anthropic_api_key,
+model = ChatOpenAI(
+    model=settings.agent_model,
+    api_key=settings.openai_api_key,
 )
 
 graph = create_react_agent(model, TOOLS, prompt=SYSTEM_PROMPT)

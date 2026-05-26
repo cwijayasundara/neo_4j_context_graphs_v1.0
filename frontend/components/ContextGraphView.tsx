@@ -71,6 +71,7 @@ interface SelectedElement {
 interface ContextGraphViewProps {
   externalGraphData?: GraphData | null;
   onAskAbout?: (entityName: string) => void;
+  subtitle?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -105,16 +106,28 @@ function extractNodesAndRels(results: Record<string, unknown>[]): InternalGraphD
       return;
     }
 
-    // Relationship: has type and startNodeElementId
-    if (v.type && v.startNodeElementId) {
+    // Relationship: support both backend graph payloads and /expand payloads.
+    const startNodeId = v.startNodeElementId ?? v.startNodeId ?? v.startNode;
+    const endNodeId = v.endNodeElementId ?? v.endNodeId ?? v.endNode;
+    if (v.type && startNodeId && endNodeId) {
       const id = String(v.elementId || v.id || Math.random());
       if (!relMap.has(id)) {
-        const { elementId, type, startNodeElementId, endNodeElementId, ...props } = v;
+        const {
+          elementId,
+          type,
+          startNodeElementId,
+          endNodeElementId,
+          startNodeId: _startNodeId,
+          endNodeId: _endNodeId,
+          startNode,
+          endNode,
+          ...props
+        } = v;
         relMap.set(id, {
           id,
           type: String(type),
-          startNodeId: String(startNodeElementId),
-          endNodeId: String(endNodeElementId),
+          startNodeId: String(startNodeId),
+          endNodeId: String(endNodeId),
           properties: props,
         });
       }
@@ -135,6 +148,7 @@ function extractNodesAndRels(results: Record<string, unknown>[]): InternalGraphD
   }
 
   for (const record of results) {
+    processValue(record);
     for (const value of Object.values(record)) {
       processValue(value);
     }
@@ -160,11 +174,42 @@ function getNodeSize(labels: string[]): number {
   return 20;
 }
 
+function truncateCaption(value: string, maxLength = 34): string {
+  return value.length > maxLength ? `${value.slice(0, maxLength - 1)}...` : value;
+}
+
+function getNodeCaption(node: GraphNode): string {
+  const candidates = [
+    node.properties.name,
+    node.properties.merchant,
+    node.properties.raw_description,
+    node.properties.id,
+    node.properties.label,
+    node.properties.title,
+  ];
+
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) {
+      return truncateCaption(candidate.trim());
+    }
+  }
+
+  return node.labels[0] || node.id.slice(0, 8);
+}
+
+function hasExternalGraphRecords(graphData?: GraphData | null): boolean {
+  return Boolean(
+    graphData?.results?.length ||
+    graphData?.nodes?.length ||
+    graphData?.relationships?.length,
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
-export function ContextGraphView({ externalGraphData, onAskAbout }: ContextGraphViewProps) {
+export function ContextGraphView({ externalGraphData, onAskAbout, subtitle }: ContextGraphViewProps) {
   const [isSchemaView, setIsSchemaView] = useState(true);
   const [loading, setLoading] = useState(false);
   const [isExpanding, setIsExpanding] = useState(false);
@@ -174,16 +219,27 @@ export function ContextGraphView({ externalGraphData, onAskAbout }: ContextGraph
   const [selectedRelId, setSelectedRelId] = useState<string | null>(null);
   const [expandedNodeIds, setExpandedNodeIds] = useState<Set<string>>(new Set());
   const [graphData, setGraphData] = useState<InternalGraphData | null>(null);
+  const schemaLoadStartedRef = useRef(false);
 
-  // Load schema on mount
+  // Load schema only when mounted without supplied graph data. Story/preset
+  // updates are handled by the externalGraphData effect below.
   useEffect(() => {
-    loadSchema();
-  }, []);
+    if (!schemaLoadStartedRef.current && !hasExternalGraphRecords(externalGraphData)) {
+      schemaLoadStartedRef.current = true;
+      loadSchema();
+    }
+  });
 
   // When external graph data arrives from chat, switch to data view
   useEffect(() => {
-    if (externalGraphData?.results?.length) {
-      const data = extractNodesAndRels(externalGraphData.results);
+    const records = externalGraphData?.results?.length
+      ? externalGraphData.results
+      : externalGraphData?.nodes?.length || externalGraphData?.relationships?.length
+        ? [externalGraphData as Record<string, unknown>]
+        : [];
+
+    if (records.length) {
+      const data = extractNodesAndRels(records);
       if (data.nodes.length > 0) {
         setGraphData(data);
         setIsSchemaView(false);
@@ -193,6 +249,13 @@ export function ContextGraphView({ externalGraphData, onAskAbout }: ContextGraph
         setSelectedRelId(null);
       }
     }
+  }, [externalGraphData]);
+
+  useEffect(() => {
+    setSelectedElement(null);
+    setSelectedNodeId(null);
+    setSelectedRelId(null);
+    setExpandedNodeIds(new Set());
   }, [externalGraphData]);
 
   async function loadSchema() {
@@ -342,11 +405,7 @@ export function ContextGraphView({ externalGraphData, onAskAbout }: ContextGraph
       const isExpanded = expandedNodeIds.has(node.id);
       const isSchema = isSchemaView;
 
-      const caption =
-        (node.properties.name as string) ||
-        (node.properties.title as string) ||
-        node.labels[0] ||
-        node.id.slice(0, 8);
+      const caption = getNodeCaption(node);
 
       // Build tooltip with full name and labels
       const tooltip = [
@@ -382,7 +441,7 @@ export function ContextGraphView({ externalGraphData, onAskAbout }: ContextGraph
         id: rel.id,
         from: rel.startNodeId,
         to: rel.endNodeId,
-        caption: rel.type,
+        caption: isSelected || isSchemaView ? rel.type : undefined,
         color: isSelected ? "#E53E3E" : isSchemaView ? SCHEMA_REL_COLOR : "#A0AEC0",
         selected: isSelected,
       };
@@ -422,7 +481,7 @@ export function ContextGraphView({ externalGraphData, onAskAbout }: ContextGraph
           <Text fontSize="xs" color="gray.500">
             {isSchemaView
               ? "Schema view — double-click a label to explore"
-              : "Financial Services entity relationships"}
+              : subtitle || "Financial Services entity relationships"}
           </Text>
         </Box>
         {!isSchemaView && (

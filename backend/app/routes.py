@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import uuid as _uuid
 
 from fastapi import APIRouter, HTTPException
@@ -11,6 +12,65 @@ from pydantic import BaseModel, Field
 from starlette.responses import StreamingResponse
 
 from app.agent import handle_message
+
+logger = logging.getLogger(__name__)
+
+_deep_orchestrator = None
+_deep_driver = None
+
+
+def _get_deep_orchestrator():
+    global _deep_orchestrator, _deep_driver
+    if _deep_orchestrator is None:
+        from app.deep_agent import create_orchestrator
+        _deep_orchestrator, _deep_driver = create_orchestrator()
+    return _deep_orchestrator
+
+
+async def _store_decision_trace(
+    query: str, response: str, steps: list[dict], session_id: str
+):
+    """Store a decision trace in Neo4j from the agent's tool call chain."""
+    if _deep_driver is None:
+        return
+    import datetime
+
+    trace_id = f"trace-{session_id}-{datetime.datetime.now(datetime.UTC).isoformat()}"
+    try:
+        with _deep_driver.session() as session:
+            session.run(
+                """CREATE (t:DecisionTrace {
+                    id: $id, task: $task, outcome: $outcome,
+                    timestamp: datetime(), session_id: $session_id
+                })""",
+                {
+                    "id": trace_id,
+                    "task": query,
+                    "outcome": response[:500],
+                    "session_id": session_id,
+                },
+            )
+            for step in steps:
+                session.run(
+                    """MATCH (t:DecisionTrace {id: $trace_id})
+                    CREATE (s:TraceStep {
+                        step_number: $step_number,
+                        thought: $thought,
+                        action: $action,
+                        observation: $observation
+                    })
+                    CREATE (t)-[:HAS_STEP]->(s)""",
+                    {
+                        "trace_id": trace_id,
+                        "step_number": step["step_number"],
+                        "thought": step["thought"],
+                        "action": step["action"],
+                        "observation": step.get("observation", "")[:500],
+                    },
+                )
+        logger.info("Stored decision trace %s with %d steps", trace_id, len(steps))
+    except Exception as e:
+        logger.warning("Failed to store decision trace: %s", e)
 from app.config import settings
 from app.context_graph_client import (
     execute_cypher, search_entities, get_entity_graph, get_schema,
@@ -131,18 +191,59 @@ async def chat_stream(request: ChatRequest):
 
     async def run_agent():
         try:
-            if handle_message_stream is not None:
-                await handle_message_stream(request.message, session_id)
-            else:
-                result = await handle_message(request.message, session_id)
-                response_text = result.get("response", "")
-                collector.emit_text_delta(response_text)
-                # Emit extraction events if present
-                if result.get("entities_extracted"):
-                    collector.emit_entities_extracted(result["entities_extracted"])
-                if result.get("preferences_detected"):
-                    collector.emit_preferences_detected(result["preferences_detected"])
-                collector.emit_done(response_text, session_id)
+            orchestrator = _get_deep_orchestrator()
+            from langchain_core.messages import HumanMessage
+
+            response_text = ""
+            trace_steps = []
+            step_counter = 0
+
+            async for event in orchestrator.astream_events(
+                {"messages": [HumanMessage(content=request.message)]},
+                config={"configurable": {"thread_id": session_id}},
+                version="v2",
+            ):
+                kind = event.get("event", "")
+                if kind == "on_chat_model_stream":
+                    chunk = event.get("data", {}).get("chunk")
+                    if chunk and hasattr(chunk, "content"):
+                        text = ""
+                        if isinstance(chunk.content, str):
+                            text = chunk.content
+                        elif isinstance(chunk.content, list):
+                            text = "".join(
+                                block.get("text", "") if isinstance(block, dict) else getattr(block, "text", "")
+                                for block in chunk.content
+                                if (isinstance(block, dict) and block.get("type") == "text")
+                                or (hasattr(block, "type") and getattr(block, "type", None) == "text")
+                            )
+                        if text:
+                            collector.emit_text_delta(text)
+                            response_text += text
+                elif kind == "on_tool_start":
+                    step_counter += 1
+                    tool_name = event.get("name", "")
+                    tool_input = event.get("data", {}).get("input", {})
+                    trace_steps.append({
+                        "step_number": step_counter,
+                        "thought": f"Need to call {tool_name} to answer the query",
+                        "action": f"{tool_name}({json.dumps(tool_input, default=str)[:200]})",
+                        "observation": "",
+                    })
+                elif kind == "on_tool_end":
+                    tool_output = event.get("data", {}).get("output", "")
+                    if trace_steps:
+                        output_str = str(tool_output)[:300] if tool_output else ""
+                        trace_steps[-1]["observation"] = output_str
+
+            if not response_text.strip():
+                response_text = "I couldn't find an answer. Could you try rephrasing your question?"
+            collector.emit_done(response_text, session_id)
+
+            if trace_steps:
+                await _store_decision_trace(
+                    request.message, response_text, trace_steps, session_id
+                )
         except Exception as e:
             try:
                 event_queue.put_nowait({"event": "error", "data": {"detail": str(e)}})

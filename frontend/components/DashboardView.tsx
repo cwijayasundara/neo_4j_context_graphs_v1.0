@@ -64,10 +64,13 @@ export function DashboardView() {
 
       <SummaryCards summary={summaryQ.data} isLoading={summaryQ.isLoading} />
 
-      <SimpleGrid columns={{ base: 1, lg: 2 }} gap={4} mt={4}>
+      <Box mt={4}>
         <SpendingTrend data={trendsQ.data} isLoading={trendsQ.isLoading} />
+      </Box>
+
+      <Box mt={4}>
         <CategoryDonut data={categoriesQ.data} isLoading={categoriesQ.isLoading} />
-      </SimpleGrid>
+      </Box>
 
       <SimpleGrid columns={{ base: 1, lg: 2 }} gap={4} mt={4}>
         <TopMerchants merchants={merchantsQ.data} isLoading={merchantsQ.isLoading} />

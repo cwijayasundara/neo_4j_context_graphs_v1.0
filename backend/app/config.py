@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     # LLM provider keys for the agent
     anthropic_api_key: str = ""
     openai_api_key: str = ""
+    agent_model: str = "gpt-4o"
+    deepagents_model: str = "openai:gpt-4o"
     domain_id: str = "financial-services"
     session_strategy: str = "persistent"
     backend_port: int = 8000

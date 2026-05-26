@@ -69,6 +69,10 @@ const CONTINUATION_PATTERNS = [
 // Lines with markdown formatting indicate actual response content
 const MARKDOWN_LINE = /^(#{1,6} |[-*] |\d+\. |\|)/;
 
+function hasGraphData(data?: GraphData): boolean {
+  return Boolean(data?.results?.length || data?.nodes?.length || data?.relationships?.length);
+}
+
 function splitThinkingAndResponse(text: string): { thinking: string; response: string } {
   // Don't split if text contains error indicators
   if (/\berror\b/i.test(text) || /\bfailed\b/i.test(text) || /\bsyntax error\b/i.test(text)) {
@@ -330,7 +334,7 @@ export function ChatInterface({ onGraphUpdate, externalInput, onExternalInputCon
                     return tc;
                   });
                   setStreamingToolCalls([...toolCalls]);
-                  if (data.graph_data?.results?.length && onGraphUpdate) {
+                  if (hasGraphData(data.graph_data) && onGraphUpdate) {
                     onGraphUpdate(data.graph_data);
                   }
                   break;

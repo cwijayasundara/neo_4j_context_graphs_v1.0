@@ -42,7 +42,7 @@ export function RecurringPayments({ merchants, isLoading }: Props) {
           No recurring payments detected
         </Text>
       ) : (
-        <Box overflowX="auto">
+        <Box overflowY="auto" maxH="400px" overflowX="auto">
           <Table.Root size="sm" variant="outline">
             <Table.Header>
               <Table.Row>

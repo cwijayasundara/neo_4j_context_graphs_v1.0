@@ -18,7 +18,7 @@ dev: start
 
 # Backend
 dev-backend:
-	cd backend && uv run uvicorn app.main:app --reload --port $${BACKEND_PORT:-8000}
+	cd backend && uv run uvicorn app.main:app --reload --reload-include '*.py' --reload-dir app --port $${BACKEND_PORT:-8000}
 
 install-backend:
 	cd backend && uv sync --extra dev
@@ -100,13 +100,13 @@ clean:
 
 # Custom FinanceGraph targets
 seed-categories: ## Seed category hierarchy into Neo4j
-	cypher-shell -u neo4j -p financegraph < cypher/seed_categories.cypher
+	docker compose exec -T neo4j cypher-shell -u neo4j -p financegraph < cypher/seed_categories.cypher
 
 ingest: ## Run full ingestion pipeline
-	cd backend && python scripts/ingest_statements.py ingest ../statements_generated
+	cd backend && uv run python scripts/ingest_statements.py ingest ../statements_generated
 
 ingest-dry: ## Dry-run ingestion (parse + normalize, no Neo4j load)
-	cd backend && python scripts/ingest_statements.py ingest ../statements_generated --dry-run
+	cd backend && uv run python scripts/ingest_statements.py ingest ../statements_generated --dry-run
 
 test-backend: ## Run backend tests
-	cd backend && python -m pytest tests/ -v
+	cd backend && uv run python -m pytest tests/ -v

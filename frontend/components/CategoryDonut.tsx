@@ -1,13 +1,12 @@
 "use client";
 
-import { Box, Heading, Text } from "@chakra-ui/react";
+import { Box, Heading, Text, Flex } from "@chakra-ui/react";
 import {
   ResponsiveContainer,
   PieChart,
   Pie,
   Cell,
   Tooltip,
-  Legend,
 } from "recharts";
 import type { CategoryBreakdown } from "@/lib/types";
 
@@ -21,19 +20,51 @@ const COLORS = [
   "#ec4899",
   "#f97316",
   "#14b8a6",
-  "#6366f1",
 ];
+
+const MAX_SLICES = 8;
 
 interface Props {
   data: CategoryBreakdown[] | undefined;
   isLoading: boolean;
 }
 
+function formatGBP(value: number) {
+  return new Intl.NumberFormat("en-GB", {
+    style: "currency",
+    currency: "GBP",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
 export function CategoryDonut({ data, isLoading }: Props) {
-  const chartData = (data ?? []).map((d) => ({
-    ...d,
-    value: Math.abs(d.total),
-  }));
+  const sorted = (data ?? [])
+    .map((d) => ({ ...d, value: Math.abs(d.total) }))
+    .sort((a, b) => b.value - a.value);
+
+  const top = sorted.slice(0, MAX_SLICES);
+  const rest = sorted.slice(MAX_SLICES);
+
+  const chartData =
+    rest.length > 0
+      ? [
+          ...top,
+          {
+            category: "Other",
+            value: rest.reduce((sum, d) => sum + d.value, 0),
+            percentage: rest.reduce((sum, d) => sum + (d.percentage ?? 0), 0),
+            total: rest.reduce((sum, d) => sum + d.total, 0),
+            transaction_count: rest.reduce(
+              (sum, d) => sum + d.transaction_count,
+              0
+            ),
+            top_merchant: null,
+          },
+        ]
+      : top;
+
+  const grandTotal = chartData.reduce((sum, d) => sum + d.value, 0);
 
   return (
     <Box
@@ -48,7 +79,7 @@ export function CategoryDonut({ data, isLoading }: Props) {
         Spending by Category
       </Heading>
       <Text fontSize="xs" color="gray.500" mb={4}>
-        Percentage breakdown
+        Top {MAX_SLICES} categories
       </Text>
 
       {chartData.length === 0 ? (
@@ -56,46 +87,82 @@ export function CategoryDonut({ data, isLoading }: Props) {
           No category data available
         </Text>
       ) : (
-        <ResponsiveContainer width="100%" height={280}>
-          <PieChart>
-            <Pie
-              data={chartData}
-              dataKey="value"
-              nameKey="category"
-              cx="50%"
-              cy="50%"
-              innerRadius={60}
-              outerRadius={100}
-              paddingAngle={2}
-              label={({ name, percent }: { name?: string; percent?: number }) =>
-                `${name ?? ""} (${((percent ?? 0) * 100).toFixed(1)}%)`
-              }
-              labelLine={{ strokeWidth: 1 }}
-              fontSize={11}
-            >
-              {chartData.map((_, index) => (
-                <Cell
-                  key={`cell-${index}`}
-                  fill={COLORS[index % COLORS.length]}
+        <Flex direction={{ base: "column", md: "row" }} align="center" gap={4}>
+          <Box flex="0 0 280px">
+            <ResponsiveContainer width={280} height={280}>
+              <PieChart>
+                <Pie
+                  data={chartData}
+                  dataKey="value"
+                  nameKey="category"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={70}
+                  outerRadius={120}
+                  paddingAngle={2}
+                >
+                  {chartData.map((_, index) => (
+                    <Cell
+                      key={`cell-${index}`}
+                      fill={COLORS[index % COLORS.length]}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(value) => formatGBP(Number(value))}
+                  contentStyle={{
+                    borderRadius: "8px",
+                    border: "1px solid #E2E8F0",
+                    fontSize: "12px",
+                  }}
                 />
-              ))}
-            </Pie>
-            <Tooltip
-              formatter={(value) =>
-                new Intl.NumberFormat("en-GB", {
-                  style: "currency",
-                  currency: "GBP",
-                }).format(Number(value))
-              }
-              contentStyle={{
-                borderRadius: "8px",
-                border: "1px solid #E2E8F0",
-                fontSize: "12px",
-              }}
-            />
-            <Legend wrapperStyle={{ fontSize: "12px" }} />
-          </PieChart>
-        </ResponsiveContainer>
+              </PieChart>
+            </ResponsiveContainer>
+          </Box>
+
+          <Box flex="1" minW="0">
+            {chartData.map((item, index) => {
+              const pct =
+                grandTotal > 0
+                  ? ((item.value / grandTotal) * 100).toFixed(1)
+                  : "0";
+              return (
+                <Flex
+                  key={item.category}
+                  align="center"
+                  py={1.5}
+                  borderBottomWidth={
+                    index < chartData.length - 1 ? "1px" : "0"
+                  }
+                  borderColor="gray.100"
+                  gap={3}
+                >
+                  <Box
+                    w={3}
+                    h={3}
+                    borderRadius="sm"
+                    flexShrink={0}
+                    bg={COLORS[index % COLORS.length]}
+                  />
+                  <Text fontSize="sm" flex="1" lineClamp={1}>
+                    {item.category}
+                  </Text>
+                  <Text fontSize="sm" fontWeight="medium" whiteSpace="nowrap">
+                    {formatGBP(item.value)}
+                  </Text>
+                  <Text
+                    fontSize="xs"
+                    color="gray.500"
+                    w="50px"
+                    textAlign="right"
+                  >
+                    {pct}%
+                  </Text>
+                </Flex>
+              );
+            })}
+          </Box>
+        </Flex>
       )}
     </Box>
   );

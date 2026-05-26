@@ -2,7 +2,13 @@
 
 import logging
 import os
+import warnings
 from contextlib import asynccontextmanager
+
+warnings.filterwarnings("ignore", category=FutureWarning)
+warnings.filterwarnings("ignore", category=UserWarning, module="huggingface_hub")
+logging.getLogger("sentence_transformers").setLevel(logging.WARNING)
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -140,8 +146,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(router, prefix="/api")
-
 # Custom API routers (dashboard, transactions, merchants, accounts, graph, ingest)
 app.include_router(dashboard_router)
 app.include_router(txn_router)
@@ -149,6 +153,10 @@ app.include_router(merch_router)
 app.include_router(acct_router)
 app.include_router(graph_router)
 app.include_router(ingest_router)
+
+# Include generated routes after custom routers so specific paths such as
+# /api/graph/finance-overview are not captured by /api/graph/{entity_name}.
+app.include_router(router, prefix="/api")
 
 
 @app.get("/health")

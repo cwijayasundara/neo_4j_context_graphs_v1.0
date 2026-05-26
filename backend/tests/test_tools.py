@@ -5,6 +5,8 @@ import pytest
 from unittest.mock import MagicMock, patch
 
 from app.tools.cypher_tool import _is_read_only, make_execute_cypher
+from app.deep_agent import _collect_finance_story_context
+from neo4j.graph import Graph, Node
 
 
 # ---------------------------------------------------------------------------
@@ -125,3 +127,39 @@ class TestMakeExecuteCypher:
         execute = make_execute_cypher(driver)
         execute("MATCH (n) RETURN n")
         session.run.assert_called_once_with("MATCH (n) RETURN n", {})
+
+
+class TestFinanceStoryContext:
+    """Graph context helpers used by summary-style agent tools."""
+
+    def test_collects_transaction_context_for_spending_summary_filters(self):
+        graph = Graph()
+        txn = Node(graph, "t1", 1, ["Transaction"], {"id": "TXN1", "date": "2026-01-02"})
+        merchant = Node(graph, "m1", 2, ["Merchant"], {"normalized_name": "Tesco"})
+        rel = graph.relationship_type("AT_MERCHANT")(graph, "r1", 3, {})
+        rel._start_node = txn
+        rel._end_node = merchant
+
+        class FakeSession:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def run(self, _query, _params):
+                return [{"t": txn, "r1": rel, "m": merchant}]
+
+        class FakeDriver:
+            def session(self):
+                return FakeSession()
+
+        context = _collect_finance_story_context(
+            FakeDriver(),
+            period="2026-01",
+            category=None,
+            account_id=None,
+            limit=10,
+        )
+
+        assert {item["elementId"] for item in context} == {"t1", "m1", "r1"}
